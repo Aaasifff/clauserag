@@ -1,6 +1,6 @@
 # ClauseRAG
 
-Ask plain-English questions about contracts and get short answers that cite the document and page. Everything runs on your own computer with [Ollama](https://ollama.com), so confidential files are never sent to a cloud service.
+Ask plain-English questions about contracts and get short answers that cite the document and page. The full app runs on your own computer with [Ollama](https://ollama.com), so confidential files are never sent to a cloud service.
 
 ![CI](https://github.com/Aaasifff/clauserag/actions/workflows/ci.yml/badge.svg)
 
@@ -14,6 +14,7 @@ Ask plain-English questions about contracts and get short answers that cite the 
 - Ranks clauses with a hybrid score: 75% cosine similarity and 25% BM25 keyword match
 - Tells a local model to answer only from the top five clauses, cite `[document, p.N]`, and refuse when the answer is not there
 - Shows the source clauses and their scores under every answer
+- Offers the same search and answers over HTTP with FastAPI
 
 ## Run it
 
@@ -30,22 +31,48 @@ Add a document in the sidebar, press **Index documents**, then ask a question. F
 
 The index is kept in `data/`, which is not committed. Uploaded files are deleted as soon as their text has been read.
 
+## HTTP API
+
+```bash
+uvicorn app.api:app
+curl -F "file=@evals/office_lease.txt" localhost:8000/documents
+curl -H "Content-Type: application/json" -d '{"question": "How much is the deposit?"}' localhost:8000/ask
+```
+
+`/ask` returns the answer and its source clauses. Interactive docs are at `/docs`. The API has no login, so keep it on your own computer or put one in front of it.
+
+## Hosted demo
+
+`demo/` is a version for a free host with no Ollama and no API key. It runs Qwen2.5 1.5B and `nomic-embed-text` inside the app with llama.cpp, using about 2 GB of memory and 2 CPU cores. Each visitor gets a separate temporary index. Do not upload confidential documents to it.
+
+A model this small tends to answer with the nearest clause when the contract says nothing. Two things reduce that: worked examples in the prompt, and a second short prompt that checks whether the reply is about the question. If it is not, the app refuses instead.
+
+```bash
+pip install -r demo/requirements.txt
+streamlit run demo/streamlit_app.py
+```
+
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # parsing and search, no Ollama needed
-python -m evals.run    # 20 questions about two fictional contracts, needs Ollama
+pytest                 # no Ollama or model needed
+python -m evals.run    # 40 questions about two fictional contracts, needs Ollama
 ```
 
-Results on 12 December 2026:
+Results on 12 December 2026. The first 20 questions were used while building the app. The other 20 were written after the prompts were finished and were not used to change them.
 
-| Model | Right answers | Answers with a correct citation | Refused when there was no answer |
-|---|---|---|---|
-| `qwen2.5:7b` (default) | 15/15 | 15/15 | 5/5 |
-| `llama3.2` | 15/15 | 12/15 | 4/5 |
+| Model | Questions | Right answers | Answers with a correct citation | Refused when there was no answer |
+|---|---|---|---|---|
+| `qwen2.5:7b` (default) | first 20 | 15/15 | 15/15 | 5/5 |
+| `qwen2.5:7b` (default) | other 20 | 10/10 | 10/10 | 8/10 |
+| Hosted demo, 1.5B with the check | first 20 | 15/15 | 15/15 | 4/5 |
+| Hosted demo, 1.5B with the check | other 20 | 10/10 | 7/10 | 7/10 |
+| `llama3.2` | first 20 | 15/15 | 12/15 | 4/5 |
 
-Search put the right clause first for 14 questions and in the top five for all 15. This is a small test on short, tidy contracts written for this project. It catches regressions but does not prove accuracy on real ones.
+Without the examples and the check, the 1.5B model got 14/15 right on the first set, cited 6/15 and refused 1/5.
+
+Search put the right clause in the top five for all 25 questions that have an answer, and first for 22. A pass means the reply contains the expected fact. This is a small test on short, tidy contracts written for this project. It catches regressions but does not prove accuracy on real ones.
 
 ## What changed from the first version
 

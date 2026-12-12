@@ -120,14 +120,8 @@ if question := st.chat_input("Ask about the contracts", max_chars=300) or picked
     with st.chat_message("assistant"):
         with st.spinner("Reading the clauses. This can take half a minute..."):
             results = store.search(question, doc_names=selected)
-            stream = llm.stream_answer(question, results)
-            first = next(stream, "")
-
-        def reply_parts():
-            yield first
-            yield from stream
-
-        reply = st.write_stream(reply_parts())
+            reply = llm.answer(question, results)
+        st.markdown(reply)
         show_sources(results)
     messages += [
         {"role": "user", "content": question},

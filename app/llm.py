@@ -52,7 +52,8 @@ def stream_answer(question: str, results: list[dict]) -> Iterator[str]:
     if BACKEND == "embedded":
         from . import embedded
 
-        yield from embedded.stream_chat(build_messages(question, results))
+        # The reply is checked before anyone sees it, so it arrives in one piece.
+        yield embedded.answer(question, build_messages(question, results))
         return
     stream = ollama.chat(
         model=CHAT_MODEL,
