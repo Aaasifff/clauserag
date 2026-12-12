@@ -1,0 +1,38 @@
+SERVICE AGREEMENT
+This agreement is made on 3 March 2026 between Palm Gate Trading LLC (the Client) and Blue Dhow Systems FZE (the Supplier). Both companies are fictional.
+
+1. Services
+The Supplier will maintain the Client's warehouse software and answer support requests between 09:00 and 18:00, Monday to Friday.
+
+2. Fees
+The Client pays a monthly fee of AED 18,500. Travel outside Dubai is charged separately at cost and needs the Client's written approval in advance.
+
+3. Payment
+Invoices are due within 45 days of receipt. Late amounts carry interest of 2 percent per month until they are paid.
+
+4. Term
+The agreement starts on 1 April 2026 and runs for 24 months. It does not renew automatically.
+
+5. Termination
+Either party may end this agreement by giving 60 days' written notice. The Client may end it immediately if the Supplier misses the response target in clause 6 three times in one quarter.
+
+6. Response target
+The Supplier must respond to a critical fault within 4 hours and to any other fault within 2 working days.
+
+7. Confidentiality
+Each party must keep the other's confidential information secret during the agreement and for 5 years after it ends.
+
+8. Data protection
+The Supplier must store the Client's data in the UAE and must report a data breach to the Client within 24 hours of finding it.
+
+9. Liability
+The Supplier's total liability under this agreement is limited to AED 500,000. The limit does not apply to fraud.
+
+10. Intellectual property
+Reports written for the Client belong to the Client. The Supplier keeps ownership of its tools and templates.
+
+11. Subcontracting
+The Supplier may not use subcontractors without the Client's written consent.
+
+12. Governing law
+This agreement is governed by the laws of the United Arab Emirates as applied in the Emirate of Dubai. Disputes go to the Dubai Courts.

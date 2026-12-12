@@ -1,15 +1,23 @@
-"""
-ingestion.py
-Handles document text extraction (PDF/DOCX/TXT) and chunking.
-"""
-import os
-import re
-from dataclasses import dataclass, field
-from typing import List
+"""Extract text from PDF, Word and text files, and split it into clauses."""
 
-import pypdf
-import pdfplumber
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
 import docx
+import pymupdf
+from docx.table import Table
+
+MAX_WORDS = 350  # a longer clause is split into overlapping windows
+OVERLAP_WORDS = 60
+
+# "ARTICLE 4", "Section 2.1 Fees", "7. Termination", "3.2 Late payment", "GOVERNING LAW"
+HEADING = re.compile(
+    r"^(?:(?:article|section|clause|schedule|annex)\s+[\dA-Z]+(?:\.\d+)*\b.{0,80}"
+    r"|\d{1,2}(?:\.\d{1,2})*[.)]?\s+[A-Z].{1,80}"
+    r"|[A-Z][A-Z\d &,/'()-]{3,60})$",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -18,149 +26,74 @@ class Chunk:
     doc_name: str
     page: int
     chunk_id: int
-    metadata: dict = field(default_factory=dict)
 
 
-def extract_text_from_pdf(path: str) -> List[dict]:
-    """Returns list of {page_num, text}. Falls back from pypdf to pdfplumber."""
-    pages = []
-    try:
-        reader = pypdf.PdfReader(path)
-        for i, page in enumerate(reader.pages):
-            text = page.extract_text() or ""
-            pages.append({"page_num": i + 1, "text": text})
-        # If pypdf got almost nothing, try pdfplumber (better layout handling)
-        if sum(len(p["text"].strip()) for p in pages) < 20:
-            raise ValueError("pypdf extraction too sparse, falling back")
-    except Exception:
-        pages = []
-        with pdfplumber.open(path) as pdf:
-            for i, page in enumerate(pdf.pages):
-                text = page.extract_text() or ""
-                pages.append({"page_num": i + 1, "text": text})
-    return pages
+class UnreadableDocument(ValueError):
+    """The file has no text that can be searched."""
 
 
-def extract_text_from_docx(path: str) -> List[dict]:
-    """DOCX has no native page concept — treat whole doc as page 1,
-    but keep paragraph structure for heading detection."""
-    d = docx.Document(path)
-    text = "\n".join(p.text for p in d.paragraphs)
-    return [{"page_num": 1, "text": text}]
+def extract_pages(path: Path) -> list[tuple[int, str]]:
+    """Return (page number, text) pairs. Word and text files count as one page."""
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        with pymupdf.open(path) as pdf:
+            return [(number, page.get_text(sort=True)) for number, page in enumerate(pdf, 1)]
+    if suffix == ".docx":
+        return [(1, _docx_text(path))]
+    if suffix in (".txt", ".md"):
+        return [(1, path.read_text(encoding="utf-8", errors="replace"))]
+    raise UnreadableDocument(f"{path.name}: use a PDF, DOCX, TXT or MD file.")
 
 
-def extract_text_from_txt(path: str) -> List[dict]:
-    with open(path, "r", encoding="utf-8", errors="ignore") as f:
-        return [{"page_num": 1, "text": f.read()}]
-
-
-def extract_text(path: str) -> List[dict]:
-    ext = os.path.splitext(path)[1].lower()
-    if ext == ".pdf":
-        return extract_text_from_pdf(path)
-    elif ext == ".docx":
-        return extract_text_from_docx(path)
-    elif ext in (".txt", ".md"):
-        return extract_text_from_txt(path)
-    else:
-        raise ValueError(f"Unsupported file type: {ext}")
-
-
-def clean_text(text: str) -> str:
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
-
-
-# --- Semantic-ish chunking -------------------------------------------------
-# True semantic chunking needs an embedding-similarity pass; for a portfolio
-# scope we approximate it by splitting on structural boundaries (headings,
-# numbered clauses, blank lines) first, then packing those into ~500-800
-# token windows with overlap, so we don't cut clauses mid-sentence.
-
-HEADING_PATTERN = re.compile(
-    r"^(?:(?:ARTICLE|Article|Section|SECTION)\s+\d+[.:]?|"
-    r"\d+(?:\.\d+)*\s+[A-Z][A-Za-z ]{2,60}|"
-    r"[A-Z][A-Z \d]{4,60})$"
-)
-
-TOKEN_ESTIMATE_RATIO = 0.75  # ~0.75 words per token is conservative for English
-
-
-def _approx_tokens(s: str) -> int:
-    return int(len(s.split()) / TOKEN_ESTIMATE_RATIO)
-
-
-def split_into_segments(text: str) -> List[str]:
-    """Split on blank lines and heading-like lines to get clause/paragraph
-    boundaries before packing into token windows."""
-    lines = text.split("\n")
-    segments = []
-    current = []
-    for line in lines:
-        stripped = line.strip()
-        if HEADING_PATTERN.match(stripped) and current:
-            segments.append("\n".join(current).strip())
-            current = [line]
-        elif stripped == "" and current:
-            segments.append("\n".join(current).strip())
-            current = []
+def _docx_text(path: Path) -> str:
+    """Read paragraphs and tables in the order they appear in the document."""
+    parts = []
+    for block in docx.Document(str(path)).iter_inner_content():
+        if isinstance(block, Table):
+            parts += [" | ".join(cell.text.strip() for cell in row.cells) for row in block.rows]
         else:
-            current.append(line)
-    if current:
-        segments.append("\n".join(current).strip())
-    return [s for s in segments if s]
+            parts.append(block.text)
+    return "\n".join(parts)
 
 
-def pack_segments(
-    segments: List[str], target_tokens: int = 650, overlap_tokens: int = 130
-) -> List[str]:
-    """Greedily pack segments into windows near target_tokens, carrying
-    overlap from the tail of the previous window."""
-    chunks = []
-    buffer = ""
-    buffer_tokens = 0
-    for seg in segments:
-        seg_tokens = _approx_tokens(seg)
-        if buffer_tokens + seg_tokens > target_tokens and buffer:
-            chunks.append(buffer.strip())
-            # carry overlap: take the tail words of buffer
-            words = buffer.split()
-            overlap_words = words[-int(overlap_tokens * TOKEN_ESTIMATE_RATIO):]
-            buffer = " ".join(overlap_words) + "\n\n" + seg
-            buffer_tokens = _approx_tokens(buffer)
-        else:
-            buffer = (buffer + "\n\n" + seg).strip() if buffer else seg
-            buffer_tokens += seg_tokens
-    if buffer.strip():
-        chunks.append(buffer.strip())
-    return chunks
+def _is_heading(line: str) -> bool:
+    if not HEADING.match(line) or line.endswith((".", ";", ",")):
+        return False
+    numbered = re.match(r"\d|article|section|clause|schedule|annex", line, re.IGNORECASE)
+    # An unnumbered heading has to be in capitals, or ordinary short lines would match.
+    return bool(numbered) or line.isupper()
 
 
-def chunk_document(doc_name: str, pages: List[dict]) -> List[Chunk]:
-    chunks = []
-    chunk_id = 0
-    for page in pages:
-        text = clean_text(page["text"])
-        if not text:
+def split_clauses(text: str) -> list[str]:
+    """Start a new clause at every heading. Text without headings stays together."""
+    clauses: list[list[str]] = [[]]
+    for line in (re.sub(r"\s+", " ", raw).strip() for raw in text.splitlines()):
+        if not line:
             continue
-        segments = split_into_segments(text)
-        packed = pack_segments(segments)
-        for p in packed:
-            chunks.append(
-                Chunk(
-                    text=p,
-                    doc_name=doc_name,
-                    page=page["page_num"],
-                    chunk_id=chunk_id,
-                    metadata={"doc_name": doc_name, "page": page["page_num"]},
-                )
-            )
-            chunk_id += 1
-    return chunks
+        # A heading directly under another heading belongs to the same clause.
+        if _is_heading(line) and any(not _is_heading(seen) for seen in clauses[-1]):
+            clauses.append([])
+        clauses[-1].append(line)
+    return ["\n".join(clause) for clause in clauses if clause]
 
 
-def process_document(path: str) -> List[Chunk]:
-    doc_name = os.path.basename(path)
-    pages = extract_text(path)
-    return chunk_document(doc_name, pages)
+def split_long(clause: str) -> list[str]:
+    words = clause.split()
+    if len(words) <= MAX_WORDS:
+        return [clause]
+    step = MAX_WORDS - OVERLAP_WORDS
+    starts = range(0, len(words) - OVERLAP_WORDS, step)
+    return [" ".join(words[start : start + MAX_WORDS]) for start in starts]
+
+
+def process_document(path: str | Path) -> list[Chunk]:
+    path = Path(path)
+    pieces = [
+        (page, piece)
+        for page, text in extract_pages(path)
+        for clause in split_clauses(text)
+        for piece in split_long(clause)
+    ]
+    if not pieces:
+        raise UnreadableDocument(f"{path.name}: no text found. A scanned file needs OCR first.")
+    return [Chunk(piece, path.name, page, number) for number, (page, piece) in enumerate(pieces)]
