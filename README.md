@@ -2,6 +2,8 @@
 
 Ask plain-English questions about contracts and get short answers that cite the document and page. The full app runs on your own computer with [Ollama](https://ollama.com), so confidential files are never sent to a cloud service.
 
+**[Try the live demo](https://clauserag.streamlit.app/)** (two sample contracts, no sign-up)
+
 ![CI](https://github.com/Aaasifff/clauserag/actions/workflows/ci.yml/badge.svg)
 
 ![ClauseRAG answering with a citation, then refusing](docs/demo.gif)
@@ -43,7 +45,7 @@ curl -H "Content-Type: application/json" -d '{"question": "How much is the depos
 
 ## Hosted demo
 
-`demo/` is a version for a free host with no Ollama and no API key. It runs Qwen2.5 1.5B and `nomic-embed-text` inside the app with llama.cpp, using about 2 GB of memory and 2 CPU cores. Each visitor gets a separate temporary index. Do not upload confidential documents to it.
+[clauserag.streamlit.app](https://clauserag.streamlit.app/) runs the code in `demo/`, a version for a free host with no Ollama and no API key. It goes to sleep when nobody uses it. Press the button to wake it, then give it a minute or two. It runs Qwen2.5 1.5B and `nomic-embed-text` inside the app with llama.cpp, using about 2 GB of memory and 2 CPU cores. Each visitor gets a separate temporary index. Do not upload confidential documents to it.
 
 A model this small tends to answer with the nearest clause when the contract says nothing. Two things reduce that: worked examples in the prompt, and a second short prompt that checks whether the reply is about the question. If it is not, the app refuses instead.
 

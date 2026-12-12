@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["CLAUSERAG_BACKEND"] = "embedded"  # must be set before app.llm is imported
 
-from app import llm  # noqa: E402
+from app import embedded, llm  # noqa: E402
 from app.ingestion import UnreadableDocument, process_document  # noqa: E402
 from app.vectorstore import VectorStore  # noqa: E402
 
@@ -79,7 +79,10 @@ st.title("📄 ClauseRAG")
 st.write("Ask about a contract. Answers cite the document, or say when the answer is not there.")
 
 if "store" not in st.session_state:
-    with st.spinner("Loading the models. The first visit after a break takes a few minutes..."):
+    with st.spinner(
+        "Loading the models. The first visit after a break can take a minute or two..."
+    ):
+        embedded.load()
         st.session_state.store = new_store()
         st.session_state.messages = []
 store, messages = st.session_state.store, st.session_state.messages

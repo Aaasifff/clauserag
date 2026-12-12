@@ -128,6 +128,14 @@ def _checker():
     return _load("CLAUSERAG_CHAT_GGUF", CHAT, n_ctx=1536)
 
 
+def load() -> None:
+    """Load the models before the first question, so that nobody waits for a download."""
+    with _lock:
+        _embedder()
+        _chat_model()
+        _checker()
+
+
 def embed(texts: list[str]) -> list[list[float]]:
     with _lock:
         model = _embedder()
