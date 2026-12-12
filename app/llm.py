@@ -1,10 +1,12 @@
-"""Embeddings and answers from a local Ollama server."""
+"""Embeddings and answers from a local Ollama server, or from a small model in this process."""
 
 import os
 from collections.abc import Iterator
 
 import ollama
 
+# "ollama" is the default. "embedded" runs llama.cpp in this process, for hosts without Ollama.
+BACKEND = os.getenv("CLAUSERAG_BACKEND", "ollama")
 EMBED_MODEL = os.getenv("CLAUSERAG_EMBED_MODEL", "nomic-embed-text")
 CHAT_MODEL = os.getenv("CLAUSERAG_CHAT_MODEL", "qwen2.5:7b")
 CONTEXT_TOKENS = 8192  # Ollama silently drops text that does not fit its default window
@@ -31,6 +33,10 @@ def embed_query(text: str) -> list[float]:
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
+    if BACKEND == "embedded":
+        from . import embedded
+
+        return embedded.embed(texts)
     return [list(vector) for vector in ollama.embed(model=EMBED_MODEL, input=texts).embeddings]
 
 
@@ -43,6 +49,11 @@ def build_messages(question: str, results: list[dict]) -> list[dict]:
 
 
 def stream_answer(question: str, results: list[dict]) -> Iterator[str]:
+    if BACKEND == "embedded":
+        from . import embedded
+
+        yield from embedded.stream_chat(build_messages(question, results))
+        return
     stream = ollama.chat(
         model=CHAT_MODEL,
         messages=build_messages(question, results),
