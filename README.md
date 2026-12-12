@@ -4,6 +4,8 @@ Ask plain-English questions about contracts and get short answers that cite the 
 
 ![CI](https://github.com/Aaasifff/clauserag/actions/workflows/ci.yml/badge.svg)
 
+![ClauseRAG answering with a citation, then refusing](docs/demo.gif)
+
 ## What it does
 
 - Reads PDF (PyMuPDF), Word (python-docx, including tables), TXT and Markdown files
